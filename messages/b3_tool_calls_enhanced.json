@@ -1,0 +1,23 @@
+{
+  "tool_calls": [
+    {
+      "id": "enhanced_list",
+      "name": "list_directory",
+      "args": {"path": "benchmarks/b2_b3_v1/assets", "max_entries": 20}
+    },
+    {
+      "id": "enhanced_python",
+      "name": "python_executor",
+      "args": {"code": "result = sorted([4, 1, 3, 2])"}
+    },
+    {
+      "id": "enhanced_composite",
+      "name": "read_and_convert",
+      "args": {
+        "path": "benchmarks/b2_b3_v1/assets/meeting_notes.txt",
+        "target_format": "markdown",
+        "output_filename": "enhanced_notes.md"
+      }
+    }
+  ]
+}

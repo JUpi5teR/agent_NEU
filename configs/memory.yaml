@@ -1,0 +1,15 @@
+memory:
+  root_dir: ../memory
+  global_memory_dir: global
+  conversation_memory_dir: conversations
+  index_path: memory_index.json
+  max_memory_chars: 2000
+
+  # Vector graph storage
+  graph_path: ../memory/memory_graph.json
+  # Local embedding model path (offline, no download)
+  embedding_model_path: /root/siton-tmp/assignment_B/Qwen3-Embedding-0.6B
+
+  # B5 local LLM for compression/merge/self-check
+  llm_model_path: /root/siton-tmp/assignment_B/Qwen3.5-4B
+  llm_tokenizer_path: /root/siton-tmp/assignment_B/Qwen3.5-4B

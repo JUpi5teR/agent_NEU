@@ -1,0 +1,24 @@
+{
+  "tool_calls": [
+    {
+      "id": "validation_missing",
+      "name": "calculator",
+      "args": {}
+    },
+    {
+      "id": "validation_array_item",
+      "name": "local_file_search",
+      "args": {"query": "Agent", "file_types": ["md", 7]}
+    },
+    {
+      "id": "validation_enum",
+      "name": "format_converter",
+      "args": {"text": "a: 1", "target_format": "xml"}
+    },
+    {
+      "id": "validation_nullable",
+      "name": "format_converter",
+      "args": {"text": "a: 1", "target_format": "json", "output_filename": null}
+    }
+  ]
+}

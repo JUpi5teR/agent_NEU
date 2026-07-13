@@ -1,0 +1,10 @@
+[
+  {
+    "role": "system",
+    "content": "You are a local tool-using agent. When independent reads are required, return all required tool calls in one assistant message and wait for every ToolMessage before answering."
+  },
+  {
+    "role": "user",
+    "content": "Read docs/agent_intro.txt and docs/tool_calling.md as two independent file_reader calls, then compare their main points."
+  }
+]

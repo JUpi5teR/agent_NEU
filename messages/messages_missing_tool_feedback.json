@@ -1,0 +1,33 @@
+[
+  {
+    "role": "user",
+    "content": "Read docs/agent_intro.txt and docs/tool_calling.md, then compare them."
+  },
+  {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+      {
+        "id": "call_001",
+        "name": "file_reader",
+        "args": {
+          "path": "docs/agent_intro.txt"
+        }
+      },
+      {
+        "id": "call_002",
+        "name": "file_reader",
+        "args": {
+          "path": "docs/tool_calling.md"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_001",
+    "name": "file_reader",
+    "content": "{\"status\":\"success\",\"output\":{\"source\":\"docs/agent_intro.txt\"}}",
+    "status": "success"
+  }
+]

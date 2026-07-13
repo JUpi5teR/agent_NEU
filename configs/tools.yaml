@@ -1,0 +1,501 @@
+default_toolset: basic_tools
+schema_mode: manual
+settings:
+  data_root: ../data
+  injected_parameters:
+  - data_root
+  - output_dir
+  - max_file_bytes
+  - max_files
+  - max_rows_limit
+  - embedding_model_path
+  - max_output_chars
+  - memory_limit_mb
+  - allowed_domains
+  - allow_http
+  - max_response_bytes
+  - allowed_content_types
+  - max_redirects
+  features:
+    semantic_search: true
+    auto_schema: true
+    cache: false
+    retry: false
+    metrics: true
+    python_executor: true
+    web_fetcher: true
+  limits:
+    max_file_bytes: 2000000
+    max_search_files: 500
+    max_table_rows: 10000
+  semantic_search:
+    model_path: ../../Qwen3-Embedding-0.6B
+  python_executor:
+    max_output_chars: 16000
+    memory_limit_mb: 256
+  web_fetcher:
+    allowed_domains:
+    - example.com
+    allow_http: false
+    max_response_bytes: 1000000
+    allowed_content_types:
+    - text/plain
+    - text/html
+    - application/json
+    max_redirects: 3
+  cache:
+    max_entries: 128
+    ttl_seconds: 300
+    snapshot_max_entry_bytes: 256000
+    snapshot_max_total_bytes: 2000000
+  retry:
+    max_attempts: 2
+    backoff_seconds: 0.05
+toolsets:
+  basic_tools:
+  - calculator
+  - file_reader
+  - local_file_search
+  - table_analyzer
+  - format_converter
+  enhanced_local_tools:
+  - calculator
+  - file_reader
+  - local_file_search
+  - table_analyzer
+  - format_converter
+  - list_directory
+  - read_and_convert
+  sandbox_tools:
+  - calculator
+  - python_executor
+  network_tools:
+  - web_fetcher
+  all_tools:
+  - calculator
+  - file_reader
+  - local_file_search
+  - table_analyzer
+  - format_converter
+  - list_directory
+  - read_and_convert
+  - python_executor
+  - web_fetcher
+tools:
+  calculator:
+    module: skills.calculator
+    function: calculator
+    version: 1.1.0
+    enabled: true
+    deterministic: true
+    read_only: true
+    idempotent: true
+    cacheable: true
+    retry: false
+    description: Calculate a safe arithmetic expression.
+    parameters:
+      expression:
+        type: string
+        minLength: 1
+        maxLength: 200
+        description: Arithmetic expression using numbers and supported operators.
+    required:
+    - expression
+    returns:
+      result:
+        type: number
+        description: Calculated value.
+    persist_cache: true
+  file_reader:
+    module: skills.file_reader
+    function: file_reader
+    version: 1.1.0
+    enabled: true
+    deterministic: true
+    read_only: true
+    idempotent: true
+    cacheable: true
+    retry: false
+    description: Read a bounded local UTF-8 text, Markdown, JSON, CSV, or TSV file.
+    parameters:
+      path:
+        type: string
+        minLength: 1
+        description: Path relative to the configured data root.
+      max_chars:
+        type: integer
+        minimum: 1
+        maximum: 100000
+        default: 2000
+        description: Maximum characters to return.
+      max_rows:
+        type: integer
+        minimum: 1
+        maximum: 10000
+        default: 100
+        description: Maximum CSV or TSV rows to return.
+    required:
+    - path
+    returns:
+      content:
+        type: string
+        description: Bounded file content or structured preview.
+      num_chars:
+        type: integer
+        description: Returned character count.
+      source:
+        type: string
+        description: Normalized path relative to data root.
+      truncated:
+        type: boolean
+        description: Whether character or row output was truncated.
+      format:
+        type: string
+        description: Detected source format.
+      num_rows:
+        type: integer
+        nullable: true
+        description: Returned structured row count.
+    persist_cache: true
+  local_file_search:
+    module: skills.local_file_search
+    function: local_file_search
+    version: 1.1.0
+    enabled: true
+    deterministic: true
+    read_only: true
+    idempotent: true
+    cacheable: true
+    retry: false
+    description: Search local text files with keyword, semantic, or hybrid ranking.
+    parameters:
+      query:
+        type: string
+        minLength: 1
+        maxLength: 500
+        description: Search query.
+      root_dir:
+        type: string
+        minLength: 1
+        default: docs
+        description: Directory relative to data root.
+      file_types:
+        type: array
+        items:
+          type: string
+          enum:
+          - txt
+          - md
+        minItems: 1
+        maxItems: 2
+        nullable: true
+        default: null
+        description: Optional text file extensions to search.
+      top_k:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 5
+        description: Maximum matches to return.
+      mode:
+        type: string
+        enum:
+        - keyword
+        - semantic
+        - hybrid
+        default: keyword
+        description: Ranking mode.
+      semantic_weight:
+        type: number
+        minimum: 0
+        maximum: 1
+        default: 0.65
+        description: Semantic weight for hybrid ranking.
+    required:
+    - query
+    returns:
+      mode:
+        type: string
+        description: Ranking mode used.
+      results:
+        type: array
+        description: Ranked paths
+        snippets: null
+        and score components.: null
+    persist_cache: true
+  table_analyzer:
+    module: skills.table_analyzer
+    function: table_analyzer
+    version: 1.1.0
+    enabled: true
+    deterministic: true
+    read_only: true
+    idempotent: true
+    cacheable: true
+    retry: false
+    description: Analyze a bounded local CSV or TSV file.
+    parameters:
+      path:
+        type: string
+        minLength: 1
+        description: Table path relative to data root.
+      max_rows_preview:
+        type: integer
+        minimum: 0
+        maximum: 100
+        default: 5
+        description: Number of preview rows.
+      describe:
+        type: boolean
+        default: true
+        description: Whether to calculate numeric statistics.
+    required:
+    - path
+    returns:
+      num_rows:
+        type: integer
+        description: Data row count.
+      num_columns:
+        type: integer
+        description: Column count.
+      columns:
+        type: array
+        description: Column names.
+      preview:
+        type: array
+        description: First rows.
+      describe:
+        type: object
+        description: Numeric statistics by column.
+    persist_cache: true
+  format_converter:
+    module: skills.format_converter
+    function: format_converter
+    version: 1.1.0
+    enabled: true
+    deterministic: false
+    read_only: false
+    idempotent: false
+    cacheable: false
+    retry: false
+    description: Convert bounded text to Markdown or JSON and write an output artifact.
+    parameters:
+      text:
+        type: string
+        minLength: 1
+        maxLength: 100000
+        description: Input text.
+      target_format:
+        type: string
+        enum:
+        - markdown
+        - json
+        description: Output format.
+      output_filename:
+        type: string
+        nullable: true
+        default: null
+        description: Optional output basename.
+    required:
+    - text
+    - target_format
+    returns:
+      formatted_text:
+        type: string
+        description: Converted text.
+      generated_file_path:
+        type: string
+        description: Generated output path.
+  list_directory:
+    module: skills.list_directory
+    function: list_directory
+    version: 1.0.0
+    enabled: true
+    deterministic: true
+    read_only: true
+    idempotent: true
+    cacheable: true
+    retry: false
+    description: List bounded metadata below the configured data root without following
+      symlinks.
+    parameters:
+      path:
+        type: string
+        minLength: 1
+        default: .
+        description: Directory relative to data root.
+      recursive:
+        type: boolean
+        default: false
+        description: Whether to recurse into subdirectories.
+      max_depth:
+        type: integer
+        minimum: 0
+        maximum: 10
+        default: 1
+        description: Maximum recursive depth.
+      max_entries:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 100
+        description: Maximum entries returned.
+    required: []
+    returns:
+      path:
+        type: string
+        description: Normalized listed directory.
+      entries:
+        type: null
+        description: Name
+        path: null
+        size: null
+        mtime: null
+        and depth metadata.: null
+      count:
+        type: integer
+        description: Returned entry count.
+      truncated:
+        type: boolean
+        description: Whether the entry limit was reached.
+    persist_cache: true
+  read_and_convert:
+    module: skills.read_and_convert
+    function: read_and_convert
+    version: 1.0.0
+    enabled: true
+    deterministic: false
+    read_only: false
+    idempotent: false
+    cacheable: false
+    retry: false
+    description: Read one bounded local file and convert it to Markdown or JSON.
+    parameters:
+      path:
+        type: string
+        minLength: 1
+        description: Source path relative to data root.
+      target_format:
+        type: string
+        enum:
+        - markdown
+        - json
+        description: Output format.
+      output_filename:
+        type: string
+        nullable: true
+        default: null
+        description: Optional output basename.
+      max_chars:
+        type: integer
+        minimum: 1
+        maximum: 100000
+        default: 20000
+        description: Maximum source characters converted.
+    required:
+    - path
+    - target_format
+    returns:
+      source:
+        type: string
+        description: Normalized source path.
+      formatted_text:
+        type: string
+        description: Converted text.
+      generated_file_path:
+        type: string
+        description: Generated output path.
+  python_executor:
+    module: skills.python_executor
+    function: python_executor
+    version: 1.0.0
+    enabled: true
+    feature: python_executor
+    deterministic: false
+    read_only: false
+    idempotent: false
+    cacheable: false
+    retry: false
+    risk: high
+    description: Execute restricted calculation code in an isolated child process.
+    parameters:
+      code:
+        type: string
+        minLength: 1
+        maxLength: 10000
+        description: Restricted Python calculation source.
+      timeout_seconds:
+        type: number
+        minimum: 0.1
+        maximum: 10
+        default: 2.0
+        description: Wall-clock timeout in seconds.
+    required:
+    - code
+    returns:
+      stdout:
+        type: string
+        description: Bounded captured standard output.
+      stderr:
+        type: string
+        description: Bounded captured standard error.
+      result:
+        description: JSON-compatible value assigned to result.
+      latency_ms:
+        type: number
+        description: Child process latency.
+  web_fetcher:
+    module: skills.web_fetcher
+    function: web_fetcher
+    version: 1.0.0
+    enabled: true
+    feature: web_fetcher
+    deterministic: false
+    read_only: true
+    idempotent: true
+    cacheable: false
+    retry: true
+    risk: high
+    description: Fetch bounded text from an allowlisted public HTTP(S) endpoint.
+    parameters:
+      url:
+        type: string
+        minLength: 1
+        maxLength: 2048
+        description: Allowlisted HTTP(S) URL without credentials.
+      max_chars:
+        type: integer
+        minimum: 1
+        maximum: 100000
+        default: 20000
+        description: Maximum decoded characters returned.
+      timeout_seconds:
+        type: number
+        minimum: 0.1
+        maximum: 15
+        default: 5.0
+        description: Connect and read timeout in seconds.
+    required:
+    - url
+    returns:
+      url:
+        type: string
+        description: Final validated URL.
+      status_code:
+        type: integer
+        description: HTTP status code.
+      content_type:
+        type: string
+        description: Validated response media type.
+      text:
+        type: string
+        description: Bounded decoded body.
+      num_bytes:
+        type: integer
+        description: Response bytes read.
+      truncated:
+        type: boolean
+        description: Whether byte or character output was truncated.
+      redirects:
+        type: array
+        description: Manually validated redirect chain.

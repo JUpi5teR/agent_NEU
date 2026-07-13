@@ -1,0 +1,14 @@
+{
+  "tool_calls": [
+    {
+      "id": "cache_first",
+      "name": "calculator",
+      "args": {"expression": "144 / 12"}
+    },
+    {
+      "id": "cache_repeat",
+      "name": "calculator",
+      "args": {"expression": "144 / 12"}
+    }
+  ]
+}
