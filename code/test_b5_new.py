@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """B5 Module test runner - verify backward compatibility and new features."""
 import sys
-sys.path.insert(0, "/root/siton-tmp/assignment_B/agent/code")
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "code"))
 
 from b5_memory import (
     load_memory, save_memory, _fuzzy_keyword_search,
     _keyword_search, _char_ngrams, _merge_documents,
     _memory_paths, _read_index, compare_retrieval_strategies,
 )
-from pathlib import Path
 import json
 
-CONFIG = "/root/siton-tmp/assignment_B/agent/configs/memory.yaml"
-OUTDIR = "/root/siton-tmp/assignment_B/agent/outputs/B5_test"
+CONFIG = str(PROJECT_ROOT / "configs" / "memory.yaml")
+OUTDIR = str(PROJECT_ROOT / "outputs" / "B5_test")
 Path(OUTDIR).mkdir(parents=True, exist_ok=True)
 
 passed = 0

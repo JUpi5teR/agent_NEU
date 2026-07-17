@@ -113,7 +113,7 @@ def _memory_paths(config_path: str | Path) -> dict:
     # Falls back to embedding_model_name for backward compatibility
     embedding_model_path = memory.get(
         "embedding_model_path",
-        memory.get("embedding_model_name", "/root/siton-tmp/assignment_B/Qwen3-Embedding-0.6B"),
+        memory.get("embedding_model_name", "models/Qwen3-Embedding-0.6B"),
     )
     # If the old "embedding_model_name" is a HuggingFace ID (contains "/"), prefer the local path
     if "/" in str(embedding_model_path) and not Path(str(embedding_model_path)).exists():

@@ -336,7 +336,13 @@ def _looks_like_table_analysis(lowered: str, text: str) -> bool:
 def _looks_like_calculation(lowered: str, text: str) -> bool:
     if re.search(r"\d+(?:\.\d+)?\s*[+*/-]\s*\d+(?:\.\d+)?", text):
         return True
-    return _contains_any(lowered, text, ("calculate", "compute", "sum", "计算", "求和"))
+    if _contains_any(lowered, text, ("fibonacci", "nth term", "\u6590\u6ce2\u90a3\u5951", "\u83f2\u6ce2\u90a3\u5951")):
+        return True
+    if _contains_any(lowered, text, ("calculate", "compute", "sum")):
+        return True
+    return bool(
+        re.search(r"(?:\u8ba1\u7b97|\u6c42|\u7b97\u4e00\u4e0b)\s*(?:\u7b2c\s*)?(?:\d+|[零〇一二两三四五六七八九十百千万]+)?\s*(?:\u9879|\u4e2a|\d)", text)
+    )
 
 
 def _dedupe_needs(needs: list[CapabilityNeed]) -> list[CapabilityNeed]:

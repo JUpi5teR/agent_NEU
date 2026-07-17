@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.bak
+*.bak_*
+*.orig
+
+models/
+memory/
+outputs/
+.pytest_cache/
+.coverage
+
+.env
+*.pem
+*.key

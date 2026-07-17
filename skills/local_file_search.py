@@ -246,12 +246,25 @@ def local_file_search(
             }
         )
 
+    requested_mode = mode
+    fallback_reason = None
     max_keyword = max((item["keyword_count"] for item in candidates), default=0)
-    semantic_scores = (
-        _semantic_scores(query, [item["text"] for item in candidates], embedding_model_path)
-        if mode in {"semantic", "hybrid"} and candidates
-        else [None] * len(candidates)
-    )
+    if mode in {"semantic", "hybrid"} and candidates:
+        try:
+            semantic_scores = _semantic_scores(query, [item["text"] for item in candidates], embedding_model_path)
+        except SkillError as exc:
+            if exc.code in {
+                "SEMANTIC_DEPENDENCY_UNAVAILABLE",
+                "SEMANTIC_MODEL_UNAVAILABLE",
+                "SEMANTIC_MODEL_LOAD_FAILED",
+            }:
+                fallback_reason = f"{exc.code}: {exc}"
+                mode = "keyword"
+                semantic_scores = [None] * len(candidates)
+            else:
+                raise
+    else:
+        semantic_scores = [None] * len(candidates)
     normalized_semantic_scores = (
         _normalize_scores([float(score) for score in semantic_scores])
         if mode in {"semantic", "hybrid"}
@@ -287,4 +300,9 @@ def local_file_search(
             }
         )
     results.sort(key=lambda item: (-item["score"], item["path"]))
-    return {"mode": mode, "results": results[:top_k]}
+    return {
+        "mode": mode,
+        "requested_mode": requested_mode,
+        "fallback_reason": fallback_reason,
+        "results": results[:top_k],
+    }

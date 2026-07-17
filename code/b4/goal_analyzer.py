@@ -179,7 +179,7 @@ def _detect_intent(text: str) -> tuple[str, str, bool]:
         return INTENT_DIRECT, "rule matched direct-answer marker", True
     has_math_expression = re.search(r"\d+(?:\.\d+)?\s*[+*/-]\s*\d+(?:\.\d+)?", text) is not None
     has_sum_word = re.search(r"\bsum\b", lowered) is not None
-    if has_math_expression or has_sum_word or _contains_any(lowered, text, ("calculate", "compute", "\u8ba1\u7b97", "\u6c42\u548c")):
+    if has_math_expression or has_sum_word or _contains_any(lowered, text, ("calculate", "compute", "fibonacci", "nth term", "\u8ba1\u7b97", "\u6c42\u548c", "\u7b2c", "\u9879", "\u6570\u5217", "\u901a\u9879\u516c\u5f0f", "\u6590\u6ce2\u90a3\u5951", "\u83f2\u6ce2\u90a3\u5951")):
         return INTENT_CALCULATE, "rule matched calculation marker", True
     if _contains_any(lowered, text, ("search", "find", "lookup", "\u641c\u7d22", "\u67e5\u627e", "\u68c0\u7d22")):
         return INTENT_SEARCH, "rule matched search marker", True

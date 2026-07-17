@@ -22,6 +22,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common.io_utils import write_json, write_text, ensure_dir
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+MEMORY_CONFIG = PROJECT_ROOT / "configs" / "memory.yaml"
+TEST_OUTPUT_ROOT = PROJECT_ROOT / "outputs" / "B5_memory"
+
 
 def ok(label: str):
     print(f"  ✅ {label}")
@@ -224,7 +228,7 @@ def test_record_retrieve():
         ok(f"SemanticMatcher backend: {matcher._resolve_backend('auto')} (sklearn not available)")
 
     # ---- MemoryStore with semantic ----
-    config_path = "/root/siton-tmp/assignment_B/agent/configs/memory.yaml"
+    config_path = str(MEMORY_CONFIG)
     paths = _memory_paths(config_path)
     store = MemoryStore(paths)
 
@@ -380,9 +384,9 @@ def test_b1_interface():
 
     from b5_memory import load_memory, save_memory, _memory_paths
 
-    config_path = "/root/siton-tmp/assignment_B/agent/configs/memory.yaml"
+    config_path = str(MEMORY_CONFIG)
     # Use the actual B5 output directory so logs are persisted
-    outdir_real = "/root/siton-tmp/assignment_B/agent/outputs/B5_memory"
+    outdir_real = str(TEST_OUTPUT_ROOT)
 
     # load_memory
     result = load_memory(
@@ -461,8 +465,8 @@ def test_session_orchestrator():
     from b5_memory import SessionMemory
     from common.io_utils import write_json
 
-    config_path = "/root/siton-tmp/assignment_B/agent/configs/memory.yaml"
-    outdir_real = "/root/siton-tmp/assignment_B/agent/outputs/B5_memory"
+    config_path = str(MEMORY_CONFIG)
+    outdir_real = str(TEST_OUTPUT_ROOT)
 
     sm = SessionMemory(config_path, "integration_test_session")
     ok("SessionMemory initialized with all 4 layers")

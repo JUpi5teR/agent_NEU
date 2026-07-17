@@ -3,8 +3,8 @@ runtime:
 
 model:
   backend: transformers
-  model_name_or_path: /root/siton-tmp/assignment_B/Qwen3.5-4B
-  tokenizer_name_or_path: /root/siton-tmp/assignment_B/Qwen3.5-4B
+  model_name_or_path: models/Qwen3.5-4B
+  tokenizer_name_or_path: models/Qwen3.5-4B
   local_files_only: true
   trust_remote_code: true
   torch_dtype: bfloat16
@@ -12,25 +12,25 @@ model:
 
 model_profiles:
   qwen_general:
-    model_name_or_path: /root/siton-tmp/assignment_B/Qwen3.5-4B
-    tokenizer_name_or_path: /root/siton-tmp/assignment_B/Qwen3.5-4B
+    model_name_or_path: models/Qwen3.5-4B
+    tokenizer_name_or_path: models/Qwen3.5-4B
   qwen_reasoning:
-    model_name_or_path: /root/siton-tmp/assignment_B/Qwen3.5-4B
-    tokenizer_name_or_path: /root/siton-tmp/assignment_B/Qwen3.5-4B
+    model_name_or_path: models/Qwen3.5-4B
+    tokenizer_name_or_path: models/Qwen3.5-4B
   qwen_tool:
-    model_name_or_path: /root/siton-tmp/assignment_B/Qwen3.5-4B
-    tokenizer_name_or_path: /root/siton-tmp/assignment_B/Qwen3.5-4B
+    model_name_or_path: models/Qwen3.5-4B
+    tokenizer_name_or_path: models/Qwen3.5-4B
   qwen_small:
-    model_name_or_path: /root/siton-tmp/assignment_B/Qwen2.5-1.5B-Instruct
-    tokenizer_name_or_path: /root/siton-tmp/assignment_B/Qwen2.5-1.5B-Instruct
+    model_name_or_path: models/Qwen2.5-1.5B-Instruct
+    tokenizer_name_or_path: models/Qwen2.5-1.5B-Instruct
 
 model_routing:
   default: qwen_general
-  simple_direct: qwen_small
+  simple_direct: qwen_general
   router_profile: qwen_general
   intent:
-    direct: qwen_small
-    explain: qwen_small
+    direct: qwen_general
+    explain: qwen_general
     analyze: qwen_reasoning
     compare: qwen_reasoning
     calculate: qwen_tool

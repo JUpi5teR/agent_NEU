@@ -1099,6 +1099,15 @@ def _validate_runtime_input(payload: dict) -> dict:
     payload.setdefault("enable_agent_state", True)
     payload.setdefault("enable_checkpoint", False)
     payload.setdefault("resume_from_checkpoint", None)
+    payload.setdefault("resume_episode_id", None)
+    payload.setdefault("episode_task_id", None)
+    payload.setdefault("display_user_input", None)
+    if payload["episode_task_id"] is not None and not isinstance(payload["episode_task_id"], str):
+        raise ValueError("episode_task_id must be null or a string")
+    if payload["display_user_input"] is not None and not isinstance(payload["display_user_input"], str):
+        raise ValueError("display_user_input must be null or a string")
+    if payload["resume_episode_id"] is not None and not isinstance(payload["resume_episode_id"], str):
+        raise ValueError("resume_episode_id must be null or a string")
     for field_name in ("enable_agent_state", "enable_checkpoint"):
         if not isinstance(payload[field_name], bool):
             raise ValueError(f"{field_name} must be boolean")
@@ -1307,6 +1316,169 @@ def _build_batch_id(conversation_id: str, llm_call_index: int, tool_calls: list[
     return f"batch_{hashlib.sha256(payload.encode('utf-8')).hexdigest()[:24]}"
 
 
+
+def _episode_plan_from_turns(turns: list[dict], state: AgentState | None) -> dict | None:
+    if state is not None and isinstance(state.active_plan, dict) and state.active_plan:
+        return deepcopy(state.active_plan)
+    for turn in reversed(turns):
+        ai_message = turn.get("ai_message") if isinstance(turn, dict) else None
+        if isinstance(ai_message, dict) and isinstance(ai_message.get("plan"), dict):
+            return deepcopy(ai_message["plan"])
+    return None
+
+
+def _episode_actions_from_turns(turns: list[dict], terminal_error: dict | None = None) -> list[dict]:
+    actions: list[dict] = []
+    for turn in turns:
+        if not isinstance(turn, dict):
+            continue
+        ai_message = turn.get("ai_message") if isinstance(turn.get("ai_message"), dict) else {}
+        for call in ai_message.get("tool_calls", []) or []:
+            if isinstance(call, dict):
+                actions.append({
+                    "type": "tool_call",
+                    "turn_index": turn.get("turn_index"),
+                    "user_turn_id": turn.get("user_turn_id"),
+                    "tool_call_id": call.get("id"),
+                    "name": call.get("name"),
+                    "args": deepcopy(call.get("args", {})),
+                    "status": "requested",
+                })
+        if ai_message.get("content"):
+            actions.append({
+                "type": "assistant_answer",
+                "turn_index": turn.get("turn_index"),
+                "user_turn_id": turn.get("user_turn_id"),
+                "content": ai_message.get("content"),
+                "status": turn.get("llm_status", "success"),
+            })
+        for message in turn.get("tool_messages", []) or []:
+            if isinstance(message, dict):
+                actions.append({
+                    "type": "tool_result",
+                    "turn_index": turn.get("turn_index"),
+                    "user_turn_id": turn.get("user_turn_id"),
+                    "tool_call_id": message.get("tool_call_id"),
+                    "name": message.get("name"),
+                    "status": message.get("status", "unknown"),
+                    "content": message.get("content"),
+                })
+    if isinstance(terminal_error, dict):
+        for call in terminal_error.get("unexecuted_tool_calls", []) or []:
+            if isinstance(call, dict):
+                actions.append({
+                    "type": "tool_call",
+                    "tool_call_id": call.get("id"),
+                    "name": call.get("name"),
+                    "args": deepcopy(call.get("args", {})),
+                    "status": "unexecuted",
+                    "reason": terminal_error.get("message"),
+                })
+    return actions
+
+
+def _episode_task_desc(runtime: dict, status: str, final_answer: str, warnings: list[str], selected_memory: dict | None) -> dict:
+    return {
+        "conversation_id": runtime["conversation_id"],
+        "user_input": runtime.get("user_input"),
+        "display_user_input": runtime.get("display_user_input"),
+        "episode_task_id": runtime.get("episode_task_id"),
+        "conversation_turns": deepcopy(runtime.get("conversation_turns", [])),
+        "execution_mode": runtime.get("execution_mode"),
+        "toolset": runtime.get("toolset"),
+        "status": status,
+        "final_answer": final_answer,
+        "warnings": list(warnings),
+        "selected_memory_summary": _summarize_memory(selected_memory or {}),
+    }
+
+
+def _episode_results(status: str, final_answer: str, user_turn_results: list[dict], trace: dict, terminal_error: dict | None) -> dict:
+    return {
+        "status": status,
+        "final_answer": final_answer,
+        "user_turn_results": deepcopy(user_turn_results),
+        "llm_call_count": trace.get("llm_call_count"),
+        "tool_rounds_used": trace.get("tool_rounds_used"),
+        "completed_user_turn_ids": deepcopy(trace.get("completed_user_turn_ids", [])),
+        "error": deepcopy(terminal_error),
+    }
+
+
+def _episode_memory_doc(memory_file: Path, episode_id: str) -> dict | None:
+    try:
+        from b5_memory import EpisodeStore, _memory_paths
+
+        episode = EpisodeStore(_memory_paths(str(memory_file))["episodes"]).load_episode(episode_id)
+    except Exception:
+        return None
+    if not isinstance(episode, dict) or not episode:
+        return None
+    content = json.dumps(
+        {
+            "episode_id": episode_id,
+            "meta": episode.get("meta"),
+            "task": episode.get("task"),
+            "plan": episode.get("plan"),
+            "actions": episode.get("actions"),
+            "results": episode.get("results"),
+        },
+        ensure_ascii=False,
+        default=str,
+    )
+    return {
+        "memory_id": episode_id,
+        "memory_type": "episode",
+        "content": content,
+        "source": "resume_episode_id",
+    }
+
+
+def _resume_episode_instruction(selected_memory: dict) -> str:
+    episode_docs = [
+        doc
+        for doc in selected_memory.get("selected_memory_docs", [])
+        if doc.get("memory_type") == "episode" and doc.get("source") == "resume_episode_id"
+    ]
+    if not episode_docs:
+        return ""
+    try:
+        episode = json.loads(episode_docs[-1].get("content", "{}"))
+    except Exception:
+        return ""
+    task = episode.get("task") if isinstance(episode.get("task"), dict) else {}
+    plan = episode.get("plan") if isinstance(episode.get("plan"), dict) else {}
+    actions = episode.get("actions") if isinstance(episode.get("actions"), list) else []
+    original_task = task.get("user_input") or plan.get("goal") or ""
+    pending_steps = [
+        step
+        for step in plan.get("steps", [])
+        if isinstance(step, dict)
+        and step.get("status") not in {"success", "completed", "done", "skipped"}
+    ]
+    unexecuted_actions = [
+        action
+        for action in actions
+        if isinstance(action, dict)
+        and action.get("type") == "tool_call"
+        and action.get("status") in {"requested", "pending", "unexecuted"}
+    ]
+    if not original_task and not pending_steps and not unexecuted_actions:
+        return ""
+    payload = {
+        "resume_episode_id": episode_docs[-1].get("memory_id"),
+        "original_task": original_task,
+        "pending_plan_steps": pending_steps,
+        "pending_tool_calls": unexecuted_actions,
+    }
+    return (
+        "Resume the unfinished episode below. Continue the original task, execute "
+        "the pending tool calls or pending plan steps before producing the final "
+        "answer, and do not answer from memory alone.\n"
+        + json.dumps(payload, ensure_ascii=False, default=str)
+    )
+
+
 def _memory_context(selected_memory: dict) -> str:
     sections = []
     for document in selected_memory.get("selected_memory_docs", []):
@@ -1472,7 +1644,7 @@ def run_agent(
     output_dir.mkdir(parents=True, exist_ok=True)
     runtime = _validate_runtime_input(read_json(input_file))
     runtime["_checkpoint_identity"] = _runtime_checkpoint_identity(runtime, input_file)
-    print(f"user_input: {runtime['user_input']}")
+    print(f"user_input: {runtime.get('display_user_input') or runtime['user_input']}")
     execution_mode = runtime["execution_mode"]
     agent_state_enabled = _is_enabled(runtime, "enable_agent_state", "agent_state")
     checkpoint_enabled = _is_enabled(runtime, "enable_checkpoint", "checkpoint")
@@ -1689,6 +1861,26 @@ def run_agent(
                 _summarize_memory(selected_memory),
                 "selected_memory.json",
             )
+            resume_episode_id = runtime.get("resume_episode_id")
+            if resume_episode_id:
+                episode_doc = _episode_memory_doc(memory_file, resume_episode_id)
+                if episode_doc is not None:
+                    selected_memory.setdefault("selected_memory_docs", []).append(episode_doc)
+                    selected_memory["selected_count"] = len(selected_memory.get("selected_memory_docs", []))
+                    selected_memory["episode_context_id"] = resume_episode_id
+                    write_json(selected_memory, output_dir / "selected_memory.json")
+                    _record_module_call(
+                        module_calls,
+                        "B5",
+                        "load_episode_context",
+                        {"memory_config": str(memory_file), "episode_id": resume_episode_id},
+                        "success",
+                        load_started,
+                        {"episode_id": resume_episode_id},
+                        "selected_memory.json",
+                    )
+                else:
+                    warnings.append(f"resume episode not found: {resume_episode_id}")
             _sync_state(state, [], selected_memory, None, 0, 0, [], [], None, "")
             _write_checkpoint(
                 state,
@@ -1783,6 +1975,10 @@ def run_agent(
         raise ValueError("checkpoint current_user_turn_index is outside conversation_turns")
     current_user_turn = conversation_turns[current_user_turn_index]
     memory_context = _memory_context(selected_memory or {})
+    resume_episode_instruction = _resume_episode_instruction(selected_memory or {})
+    current_user_content = current_user_turn["content"]
+    if resume_episode_instruction:
+        current_user_content = current_user_content + "\n\n" + resume_episode_instruction
     base_task_prompt = system_prompt
     active_task_prompt = _replay_task_prompt(
         conversation_turns,
@@ -1808,7 +2004,7 @@ def run_agent(
             {"role": "system", "content": system_prompt},
             {
                 "role": "user",
-                "content": current_user_turn["content"],
+                "content": current_user_content,
                 "user_turn_id": current_user_turn["turn_id"],
             },
         ]
@@ -1834,7 +2030,7 @@ def run_agent(
             messages.append(
                 {
                     "role": "user",
-                    "content": current_user_turn["content"],
+                    "content": current_user_content,
                     "user_turn_id": current_user_turn["turn_id"],
                 }
             )
@@ -2945,6 +3141,7 @@ def run_agent(
         write_json(all_tool_messages, output_dir / "tool_messages.json")
     write_text(final_answer.strip() + "\n", output_dir / "final_answer.md")
     memory_save = {"requested": runtime["save_memory"], "status": "not_requested"}
+    episode_save = {"status": "not_attempted"}
     if status != "success" and runtime["save_memory"] != "none":
         memory_save = {"requested": runtime["save_memory"], "status": "skipped", "reason": status}
     _transition(state, state_history, "SAVING_MEMORY", "prepare memory save or skip", started=perf_counter())
@@ -2977,6 +3174,9 @@ def run_agent(
             "turns": turns,
             "final_answer_path": "final_answer.md",
             "memory_save": memory_save,
+            "episode_save": episode_save,
+            "tools_schema_path": schema_path,
+            "tools_schema_summary": _summarize_tools_schema(tools_schema, schema_path),
             "warnings": warnings,
             "error": terminal_error,
             "state_history": state_history,
@@ -3043,6 +3243,56 @@ def run_agent(
             )
             if status == "success":
                 status = "partial"
+    if execution_mode == "integrated":
+        episode_started = perf_counter()
+        try:
+            from b5_memory import EpisodeStore, _memory_paths
+
+            episode_trace = build_trace()
+            episode_store = EpisodeStore(_memory_paths(str(memory_file))["episodes"])
+            episode_task_id = runtime.get("episode_task_id") or runtime["conversation_id"]
+            resume_episode_id = runtime.get("resume_episode_id")
+            if isinstance(resume_episode_id, str) and resume_episode_id.startswith("ep_"):
+                episode_task_id = resume_episode_id[3:]
+            episode_archive_status = "completed" if status in {"success", "partial"} else "failed" if status == "failed" else status
+            episode_id = episode_store.save_episode(
+                task_id=episode_task_id,
+                plan=_episode_plan_from_turns(turns, state),
+                task_desc=_episode_task_desc(runtime, status, final_answer, warnings, selected_memory),
+                actions=_episode_actions_from_turns(turns, terminal_error),
+                results=_episode_results(status, final_answer, user_turn_results, episode_trace, terminal_error),
+                reflection=json.dumps(recovery, ensure_ascii=False, default=str),
+                status=episode_archive_status,
+                conversation_id=runtime["conversation_id"],
+            )
+            episode_save = {"status": "success", "episode_id": episode_id}
+            _record_module_call(
+                module_calls,
+                "B5",
+                "save_episode",
+                {"memory_config": str(memory_file), "conversation_id": runtime["conversation_id"]},
+                "success",
+                episode_started,
+                episode_save,
+            )
+        except Exception as exc:
+            episode_save = {
+                "status": "error",
+                "error": {"type": type(exc).__name__, "message": str(exc)},
+            }
+            warnings.append("episode save failed")
+            _record_module_call(
+                module_calls,
+                "B5",
+                "save_episode",
+                {"memory_config": str(memory_file), "conversation_id": runtime["conversation_id"]},
+                "error",
+                episode_started,
+                error=_error_payload(exc),
+            )
+            if status == "success":
+                status = "partial"
+
     terminal_phase = "DONE" if status in {"success", "partial"} else "DEGRADED_DONE" if status == "degraded_done" else "FAILED"
     _transition(state, state_history, terminal_phase, f"runtime completed with status={status}")
     _sync_state(state, messages, selected_memory, tools_schema, llm_calls, tool_rounds, turns, warnings, terminal_error, final_answer, schema_path)
@@ -3069,6 +3319,7 @@ def run_agent(
             output_dir / "memory_injection_decisions.jsonl"
         ),
         "saved_memory": saved_memory,
+        "saved_episode": episode_save,
         "elapsed_ms": round((perf_counter() - started) * 1000, 3),
     }
     if execution_mode == "integrated":
