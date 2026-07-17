@@ -1,12 +1,15 @@
 import sys
-sys.path.insert(0, "/root/siton-tmp/assignment_B/agent/code")
 import os
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "code"))
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 from b5_memory import run_ablation_study, self_check_memory
 
-CONFIG = "/root/siton-tmp/assignment_B/agent/configs/memory.yaml"
+CONFIG = str(PROJECT_ROOT / "configs" / "memory.yaml")
 
 print("=== Test Ablation Study ===")
 r = run_ablation_study(CONFIG, "Agent", top_k=3)

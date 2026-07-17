@@ -29,7 +29,7 @@ settings:
     max_search_files: 500
     max_table_rows: 10000
   semantic_search:
-    model_path: ../../Qwen3-Embedding-0.6B
+    model_path: ../models/Qwen3-Embedding-0.6B
   python_executor:
     max_output_chars: 16000
     memory_limit_mb: 256

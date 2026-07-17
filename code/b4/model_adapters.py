@@ -115,6 +115,11 @@ def _three_points(text: str) -> list[str]:
 def _mock_generate(messages: list[dict[str, Any]]) -> dict[str, Any]:
     tool_messages = [message for message in messages if message.get("role") == "tool"]
     if not tool_messages:
+        user_text = latest_user_text(messages)
+        lowered = user_text.lower()
+        wants_file = any(marker in lowered or marker in user_text for marker in ("read", "file", "docs/", "??", "??", "??"))
+        if not wants_file:
+            return make_ai_message(_DIRECT_ANSWER, [])
         return make_ai_message(
             "",
             [

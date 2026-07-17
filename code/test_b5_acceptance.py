@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """B5 Module Acceptance Test — verifies all P0/P1/P2 fixes."""
 import sys, os, json, time
-sys.path.insert(0, "/root/siton-tmp/assignment_B/agent/code")
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "code"))
 
 # Force offline mode
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -13,10 +16,8 @@ from b5_memory import (
     _memory_paths, _read_index, compare_retrieval_strategies,
     MemoryStore, SemanticMatcher,
 )
-from pathlib import Path
-
-CONFIG = "/root/siton-tmp/assignment_B/agent/configs/memory.yaml"
-OUTDIR = "/root/siton-tmp/assignment_B/agent/outputs/B5_acceptance"
+CONFIG = str(PROJECT_ROOT / "configs" / "memory.yaml")
+OUTDIR = str(PROJECT_ROOT / "outputs" / "B5_acceptance")
 Path(OUTDIR).mkdir(parents=True, exist_ok=True)
 
 passed = 0
@@ -174,8 +175,8 @@ except Exception as e:
 # === P2.2: memory.yaml path consistency ===
 print("\n--- P2.2: Config path consistency ---")
 try:
-    check("LLM model path is /root/siton-tmp/...", "siton-tmp" in str(paths.get("llm_model_path", "")))
-    check("Embedding model path is /root/siton-tmp/...", "siton-tmp" in str(paths.get("embedding_model_path", "")))
+    check("LLM model path is configured", str(paths.get("llm_model_path", "")).endswith("Qwen3.5-4B"))
+    check("Embedding model path is configured", str(paths.get("embedding_model_path", "")).endswith("Qwen3-Embedding-0.6B"))
 except Exception as e:
     check("P2.2 path consistency", False, str(e))
 

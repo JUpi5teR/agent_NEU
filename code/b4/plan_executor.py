@@ -136,9 +136,19 @@ class PlanExecutor:
                 "metadata": route_metadata or {},
             }
         else:
+            content_parts = [
+                str(step.get("content", "")).strip()
+                for step in normalized["steps"]
+                if step.get("type") in {"synthesize", "reflect"} and str(step.get("content", "")).strip()
+            ]
+            content = "\n\n".join(content_parts).strip() or "Plan completed."
+            for step in normalized["steps"]:
+                if step.get("type") in {"synthesize", "reflect"} and step.get("status") == STEP_STATUS_PENDING:
+                    step["status"] = STEP_STATUS_SUCCESS
+            normalized["status"] = STEP_STATUS_SUCCESS
             message = {
                 "role": "assistant",
-                "content": "Plan created. No external tool is required for the first step.",
+                "content": content,
                 "tool_calls": [],
                 "type": "plan_execute",
                 "plan": normalized,
